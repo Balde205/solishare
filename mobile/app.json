@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "SoliShare",
+    "slug": "solishare",
+    "scheme": "solishare",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "SoliShare utilise la caméra pour valider un retrait."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "SoliShare utilise votre position pour trouver les offres proches."
+        }
+      ],
+      "expo-secure-store",
+      "expo-status-bar"
+    ]
+  }
+}
