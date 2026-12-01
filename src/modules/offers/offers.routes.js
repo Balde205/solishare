@@ -34,6 +34,62 @@ const createSchema = z.object({
   expires_at: z.string().datetime()
 });
 
+// Upload photo vers Cloudflare R2 (0 €/mois)
+router.post(
+  "/upload-photo",
+  authenticate,
+  express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "2mb" }),
+  asyncHandler(async (req, res) => {
+    const contentType = req.headers["content-type"];
+    const extMap = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+    };
+    const ext = extMap[contentType];
+    if (!ext || !Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return res.status(400).json({ error: "Format invalide (JPEG, PNG ou WebP, max 2 Mo)." });
+    }
+
+    const bucket = process.env.R2_BUCKET_NAME || "solishare-offers";
+    const key = `offers/${req.user.id}/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
+
+    await r2Client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: req.body,
+        ContentType: contentType,
+      })
+    );
+
+    const publicBase = (process.env.R2_PUBLIC_URL || "").replace(/\/$/, "");
+    if (!publicBase) {
+      return res.status(500).json({ error: "Variable R2_PUBLIC_URL manquante sur le serveur." });
+    }
+
+    res.status(201).json({ photo_url: `${publicBase}/${key}` });
+  })
+);
+
+// Géocodage gratuit via la Base Adresse Nationale (BAN)
+router.get("/geocode", authenticate, asyncHandler(async (req, res) => {
+  const { q } = z.object({ q: z.string().trim().min(3).max(200) }).parse(req.query);
+  const url = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&limit=5`;
+  const response = await fetch(url);
+  if (!response.ok) {
+    return res.status(502).json({ error: "Service Base Adresse Nationale indisponible." });
+  }
+  const data = await response.json();
+  const results = (data.features || []).map((f) => ({
+    label: f.properties?.label || "",
+    longitude: f.geometry?.coordinates?.[0],
+    latitude: f.geometry?.coordinates?.[1],
+  })).filter((r) => r.label && typeof r.longitude === "number" && typeof r.latitude === "number");
+
+  res.json({ results });
+}));
+
 router.post("/", authenticate, allowRoles("particulier", "commercant", "association"), asyncHandler(async (req, res) => {
   const d = createSchema.parse(req.body);
 
@@ -159,6 +215,47 @@ router.get("/nearby", authenticate, asyncHandler(async (req, res) => {
     params
   );
   res.json({ count: rows.length, offers: rows });
+}));
+
+router.get("/mine", authenticate, asyncHandler(async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT o.id, o.title, o.description, o.category, o.offer_type, o.price_cents,
+       o.photo_url, o.address_label, o.expires_at, o.status, o.created_at,
+       r.id AS reservation_id,
+       u.full_name AS receiver_name
+     FROM offers o
+     LEFT JOIN reservations r ON r.offer_id = o.id AND r.status = 'active'
+     LEFT JOIN users u ON u.id = r.receiver_id
+     WHERE o.owner_id = $1
+     ORDER BY o.created_at DESC LIMIT 50`,
+    [req.user.id]
+  );
+  res.json({ offers: rows });
+}));
+
+router.get("/stats/me", authenticate, asyncHandler(async (req, res) => {
+  const [impactRes, offersRes, pickupsRes] = await Promise.all([
+    pool.query("SELECT COALESCE(SUM(points), 0)::int AS total_points FROM impact_logs WHERE user_id = $1", [req.user.id]),
+    pool.query("SELECT COUNT(*)::int AS redeemed_offers FROM offers WHERE owner_id = $1 AND status = 'recupere'", [req.user.id]),
+    pool.query("SELECT COUNT(*)::int AS redeemed_pickups FROM reservations WHERE receiver_id = $1 AND status = 'completed'", [req.user.id])
+  ]);
+  res.json({
+    impact: impactRes.rows[0],
+    offers: offersRes.rows[0],
+    pickups: pickupsRes.rows[0]
+  });
+}));
+
+router.patch("/:id/cancel", authenticate, asyncHandler(async (req, res) => {
+  const { id } = uuidParamSchema.parse(req.params);
+  const { rowCount } = await pool.query(
+    "UPDATE offers SET status = 'annule' WHERE id = $1 AND owner_id = $2 AND status = 'disponible'",
+    [id, req.user.id]
+  );
+  if (!rowCount) {
+    return res.status(400).json({ error: "Impossible d'annuler cette offre (déjà réservée ou introuvable)." });
+  }
+  res.json({ cancelled: true });
 }));
 
 module.exports = router;
