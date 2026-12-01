@@ -8,8 +8,8 @@ export function setOnUnauthorized(cb) {
 }
 
 const api = axios.create({
-  baseURL: process.env.EXPO_PUBLIC_API_URL || "http://localhost:4000/api",
-  timeout: 15000
+  baseURL: process.env.EXPO_PUBLIC_API_URL || "https://solishare.onrender.com/api",
+  timeout: 45000
 });
 
 api.interceptors.request.use(async (config) => {
@@ -37,4 +37,3 @@ api.interceptors.response.use(
 );
 
 export default api;
-

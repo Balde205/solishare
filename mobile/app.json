@@ -5,6 +5,34 @@
     "scheme": "solishare",
     "version": "0.1.0",
     "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.solishare.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "SoliShare utilise la caméra pour scanner le QR code de retrait.",
+        "NSLocationWhenInUseUsageDescription": "SoliShare utilise votre position pour afficher les dons à proximité."
+      }
+    },
+    "android": {
+      "package": "com.solishare.app",
+      "permissions": [
+        "CAMERA",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "CAMERA",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
+    },
     "plugins": [
       [
         "expo-camera",
@@ -18,8 +46,21 @@
           "locationWhenInUsePermission": "SoliShare utilise votre position pour trouver les offres proches."
         }
       ],
+      "expo-notifications",
       "expo-secure-store",
       "expo-status-bar"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "deba6135-a6d4-48c8-b2cf-9d57d2bb7b93"
+      }
+    },
+    "owner": "equivocal",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/deba6135-a6d4-48c8-b2cf-9d57d2bb7b93"
+    }
   }
 }
