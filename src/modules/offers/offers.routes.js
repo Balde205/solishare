@@ -133,3 +133,32 @@ router.get("/nearby", authenticate, asyncHandler(async (req, res) => {
     radius_m: z.coerce.number().int().min(100).max(50000).default(2000),
     category: z.enum(["alimentaire", "materiel"]).optional()
   }).parse(req.query);
+
+  const params = [q.longitude, q.latitude, q.radius_m];
+  const filters = [
+    "o.status = 'disponible'",
+    "o.expires_at > NOW()",
+    "ST_DWithin(o.position_geo, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)"
+  ];
+  if (isPhase1C2COnly()) {
+    filters.push("o.offer_type = 'don'", "o.price_cents = 0");
+  }
+  if (q.category) {
+    params.push(q.category);
+    filters.push(`o.category = $${params.length}`);
+  }
+
+  const { rows } = await pool.query(
+    `SELECT o.id, o.owner_id, o.title, o.description, o.category, o.offer_type, o.price_cents,
+       o.quantity_label, o.photo_url, o.address_label, o.expires_at,
+       ST_Distance(o.position_geo, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) AS distance_m,
+       u.full_name AS owner_name
+     FROM offers o JOIN users u ON u.id = o.owner_id
+     WHERE ${filters.join(" AND ")}
+     ORDER BY distance_m ASC LIMIT 50`,
+    params
+  );
+  res.json({ count: rows.length, offers: rows });
+}));
+
+module.exports = router;
